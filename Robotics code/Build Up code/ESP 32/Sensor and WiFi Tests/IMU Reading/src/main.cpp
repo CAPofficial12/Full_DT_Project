@@ -4,9 +4,9 @@
 #include <Wire.h>
 
 Adafruit_MPU6050 mpu;
-double time_p, time_c, dif;
-double ax, ay, az;
-double gx, gy, gz;
+float time_p, time_c, interval;
+float ax, ay, az;
+float gx, gy, gz;
 void setup(void) {
   Serial.begin(115200);
   Wire.begin(14, 27);
@@ -91,7 +91,7 @@ void setup(void) {
   }
 
   Serial.println("");
-  dif = 0;
+  interval = 0;
 }
 
 void loop() {
@@ -100,12 +100,12 @@ void loop() {
   sensors_event_t a, g, temp;
   mpu.getEvent(&a, &g, &temp);
 
-  ax += a.acceleration.x;
-  ay += a.acceleration.y;
-  az += a.acceleration.z;
-  gx += g.gyro.x;
-  gy += g.gyro.y;
-  gz += g.gyro.z;
+  ax += a.acceleration.x * interval;
+  ay += a.acceleration.y * interval;
+  az += a.acceleration.z * interval;
+  gx += g.gyro.x * interval;
+  gy += g.gyro.y * interval;
+  gz += g.gyro.z * interval;
 
   /* Print out the values */
   Serial.print(">Acceleration X: ");
@@ -113,25 +113,22 @@ void loop() {
   Serial.print(", Y: ");
   Serial.print(ay);
   Serial.print(", Z: ");
-  Serial.print(az);
-  Serial.println(" m/s^2");
+  Serial.println(az);
 
   Serial.print(">Rotation X: ");
   Serial.print(gx);
   Serial.print(", Y: ");
   Serial.print(gy);
   Serial.print(", Z: ");
-  Serial.print(gz);
-  Serial.println(" rad/s");
+  Serial.println(gz);
 
-  Serial.print(">Temperature: ");
+  Serial.print(",Temperature: ");
   Serial.print(temp.temperature);
-  Serial.print(" degC");
 
   Serial.print(", Time");
   Serial.print(micros()/100000);
   Serial.println("/s");
 
   Serial.println("");
-  dif = (micros() - time_p)/1000000;
+  interval = (micros() - time_p)/1000000;
 }
