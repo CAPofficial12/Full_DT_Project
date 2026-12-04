@@ -44,7 +44,7 @@ struct Quat {
         };
     }
 
-    Quat operator*(f& r) const {
+    Quat operator*(f r) const {
         return {
             w*r,
             x*r,
@@ -63,6 +63,7 @@ struct Quat {
     }
 };
 
+const f    PI_F = 3.14159265358;
 const int  T_COL = 0, AX_COL = 4, GX_COL = 10;
 const f    GYRO_TO_RAD = 1.0;       // M_PI/180.0 if the CSV gyro is deg/s
 const f    GYRO_TO_DEG = 180/PI;
@@ -81,6 +82,18 @@ const f R_LIN     = 1e-3;   // lateral-acceleration term, ~(a_rms/g)^2/3
 const f K_DEV     = 5.0;    // weight on | |a|-g |/g
 const f K_W       = 0.01;   // weight on |omega|^2 (centripetal / gyroscopic)
 const f NIS_LIMIT = 7.81;   // chi-square, 3 dof, 95%
+
+M7 P = {1e-4, 0   , 0  , 0  , 0  , 0  , 0,
+          0  ,1e-4, 0  , 0  , 0  , 0  , 0,
+          0  ,  0  ,1e-4, 0  , 0  , 0  , 0,
+          0  ,  0  ,  0  ,1e-4, 0  , 0  , 0,
+          0  ,  0  ,  0  ,  0  ,4e-6, 0  , 0,
+          0  ,  0  ,  0  ,  0  ,  0  ,4e-6, 0,
+          0  ,  0  ,  0  ,  0  ,  0  ,  0  ,4e-6
+};
+f G_REF;
+f nisSum = 0; ll nisCount = 0; //Normalised Innovation Squared Values
+
 
 vector<vector<f>> Open(const string& s);
 #endif
