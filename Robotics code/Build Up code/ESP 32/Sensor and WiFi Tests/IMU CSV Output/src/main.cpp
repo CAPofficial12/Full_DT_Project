@@ -11,7 +11,7 @@ float angle_x = 0, angle_y = 0, angle_z = 0;
 void setup(void) {
   Serial.begin(115200);
   delay(1000); // Gives Serial Monitor time to connect after ESP32 reset
-  Wire.begin(25, 26);
+  Wire.begin(14, 27);
 
   while (!mpu.begin()) {
     Serial.println("WAITING FOR MPU6050...");

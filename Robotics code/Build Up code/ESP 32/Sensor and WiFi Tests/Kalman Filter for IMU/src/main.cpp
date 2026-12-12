@@ -1,31 +1,31 @@
 #include <Arduino.h>
-#include <BasicLinearAlgebra.h>
-using namespace BLA;
+#include <Filter.h>
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_Sensor.h>
+#include <Wire.h>
 
-//Variables and Arrays
-Matrix<3, 1, float> accel = {0.0f, 0.0f, 0.0f};
-Matrix<3, 1, float> gyro = {0.0f, 0.0f, 0.0f};
-float interval;
+Adafruit_MPU6050 mpu;
+float interval = 0;
 
-// put function declarations here:
-int Complementary_Filter(int, int, int, int, int, int);
+Quat tiltRef_ = {1, 0, 0, 0};
+f    psiPrev_ = 0.0f;
+f    psiRel_  = 0.0f;
+bool ready_   = false;
+ll time_p, time_c;
+V7 X;
 
-void setup() {
-  float time = micros();
-  // put your setup code here, to run once:
-
-  interval = time - micros();
+void setup(void) {
+  X = IMU_setup();
 }
 
 void loop() {
-  // put your main code here, to run repeatedly:
-}
+  time_c = micros();
+  interval = (time_c - time_p) / 1000000.0;
+  time_p = time_c;
 
-// put function definitions here:
-int Complementary_Filter(int ax, int ay, int az, int gx, int gy, int gz) {
-  float alpha = 0.98;
-  float theta_accel = atan2(ay, ax);
-  float theta_gx = gy * alpha + theta_accel * (1 - alpha);
-  return theta_gx;
+  vector<f> reading = data_collection();
+  X = Filter(X, interval, reading);
+  Angles an = update(X);
+  Angles comp = Complementary_Filter();
+  Output(X, reading, an, comp);
 }
-

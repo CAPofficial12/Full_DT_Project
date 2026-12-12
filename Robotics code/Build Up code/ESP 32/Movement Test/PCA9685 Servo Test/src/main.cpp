@@ -16,7 +16,7 @@ int angleToMicroseconds(int theta) {
 void setup() {
   Serial.begin(115200);
   Serial.println("PCA9685 DS3218 Test Begin...");
-  Wire.begin();
+  Wire.begin(22,21);
   pwm.begin();
   pwm.setOscillatorFrequency(27000000);
   pwm.setPWMFreq(SERVO_FREQ);
@@ -24,15 +24,8 @@ void setup() {
 }
 
 void loop() {
-  pwm.writeMicroseconds(15, angleToMicroseconds(0));
-  pwm.writeMicroseconds(14, angleToMicroseconds(270-0));
-  delay(1000);
-
-  pwm.writeMicroseconds(15, angleToMicroseconds(270));
-  pwm.writeMicroseconds(14, angleToMicroseconds(270-270));
-  delay(2000);
-
-  pwm.writeMicroseconds(15, angleToMicroseconds(0));
-  pwm.writeMicroseconds(14, angleToMicroseconds(270-0));
-  delay(1000);
+  pwm.writeMicroseconds(15, angleToMicroseconds(135));
+  pwm.writeMicroseconds(14, angleToMicroseconds(135));
+  pwm.writeMicroseconds(13, angleToMicroseconds(180));
+  pwm.writeMicroseconds(12, angleToMicroseconds(90));
 }

@@ -1,5 +1,103 @@
-#include <Kalman.h>
+#include <IMU.h>
 
+
+M7 P = {1e-4, 0   , 0  , 0  , 0  , 0  , 0,
+          0  ,1e-4, 0  , 0  , 0  , 0  , 0,
+          0  ,  0  ,1e-4, 0  , 0  , 0  , 0,
+          0  ,  0  ,  0  ,1e-4, 0  , 0  , 0,
+          0  ,  0  ,  0  ,  0  ,4e-6, 0  , 0,
+          0  ,  0  ,  0  ,  0  ,  0  ,4e-6, 0,
+          0  ,  0  ,  0  ,  0  ,  0  ,  0  ,4e-6
+};
+f G_REF;
+f nisSum = 0; 
+ll nisCount = 0;
+
+void Output(V7 C, vector<f> a, Angles b){
+  for(ll i = 0; i < 14; i++){
+    Serial.print(a[i], 6);
+    Serial.print(", ");
+  }
+
+  for(ll i = 0; i < 7; i++){
+    Serial.print(C(i), 6);
+    Serial.print(", ");
+  }
+  Serial.print(b.roll,6);
+  Serial.print(",");
+  Serial.print(b.pitch,6);
+  Serial.print(",");
+  Serial.println(b.yaw,6);
+}
+
+
+V7 IMU_setup(){
+    Serial.begin(115200);
+    Wire.begin(14, 27);
+
+    Serial.println("Adafruit MPU6050 test!");
+
+    // Try to initialize!
+    while (!mpu.begin()) {
+        Serial.println("Failed to find MPU6050 chip");
+    }
+    Serial.println("MPU6050 Found!");
+
+    //Sets IMU up
+    mpu.setAccelerometerRange(MPU6050_RANGE_8_G);
+    mpu.setGyroRange(MPU6050_RANGE_500_DEG);
+    mpu.setFilterBandwidth(MPU6050_BAND_260_HZ);
+
+    Serial.println("Accelerometer range set to += 8G");
+    Serial.println("Gyro range set to +- 250 deg/s");
+    Serial.println("Filter bandwidth set to 260Hz");
+
+    Serial.println("Time,e.X_Vel,e.Y_Vel,e.Z_Vel,rAccel_X,rAccel_Y,rAccel_Z,e.X_Angle,e.Y_Angle,e.Z_Angle,rGyro_X,rGyro_Y,rGyro_Z,rTemp_C,E.qw,E.qx,E.qy,E.qz,E.bgx,E.bgy,E.bgz,EKF_Roll,EKF_Pitch,EKF_Yaw");
+    vector<vector<f>> data;
+    for (ll i = 0; i < 200; i++){
+        data.push_back(data_collection());
+    }
+
+    V7 X = initial_readings(data);
+    setReference(X);
+
+    Angles a = update(X);
+    Output(X, data[199], a);
+
+    time_p = micros();
+    return X;
+}
+
+vector<f> data_collection(){
+
+  sensors_event_t a, g, temp;
+  mpu.getEvent(&a, &g, &temp);
+
+  vx += a.acceleration.x * interval;
+  vy += a.acceleration.y * interval;
+  vz += (a.acceleration.z - 9.81) * interval;
+
+  angle_x += (g.gyro.x * 57.2958) * interval;
+  angle_y += (g.gyro.y * 57.2958) * interval;
+  angle_z += (g.gyro.z * 57.2958) * interval;
+  
+  vector<f> measurements = {
+    micros() / 1000000.0f,
+    vx,
+    vy,
+    vz,
+    a.acceleration.x,
+    a.acceleration.y,
+    a.acceleration.z,
+    angle_x,
+    angle_y,
+    angle_z,
+    g.gyro.x,
+    g.gyro.y,
+    g.gyro.z,
+    temp.temperature};
+  return measurements;
+}
 
 void normaliseQuaternionAndCovariance(Quat& q, M7& P) {
 
@@ -65,7 +163,7 @@ V7 initial_readings(vector<vector<f>>& data) {
 
     V7 X = {q.w, q.x, q.y, q.z, gMean(0), gMean(1), gMean(2)}; //Makes the 7 state Vector ()
     
-    M7 P = {1e-4, 0   , 0  , 0  , 0  , 0  , 0,
+    P = {1e-4, 0   , 0  , 0  , 0  , 0  , 0,
           0  ,1e-4, 0  , 0  , 0  , 0  , 0,
           0  ,  0  ,1e-4, 0  , 0  , 0  , 0,
           0  ,  0  ,  0  ,1e-4, 0  , 0  , 0,
@@ -82,7 +180,7 @@ V7 Filter(V7 X, f dt, vector<f>& data){
 
     const M7 I = BLA::Eye<7, 7>(); //Creates an Identity Matrix
 
-    if (data.size() < 7 || dt <= 0 || dt > DT_MAX) {    //Makes sure that there is enough data present in the row
+    if (data.size() < 14 || dt <= 0 || dt > DT_MAX) {    //Makes sure that there is enough data present in the row
         return X;
     }
 
@@ -199,8 +297,44 @@ V7 Filter(V7 X, f dt, vector<f>& data){
         P = 0.5f * (P + ~P); //Remved asymettries
 
         nisSum += nis; nisCount++;
-
-        
     }
+
     return X;
+}
+
+void setReference(const V7& X, bool levelReference) {
+    setReference(fromState(X), levelReference);
+}
+
+void setReference(const Quat& q, bool levelReference) {
+    f psi = headingRad(q);
+    tiltRef_ = levelReference ? Quat{1, 0, 0, 0} : removeHeading(q, psi);
+    psiPrev_ = psi;
+    psiRel_  = 0.0f;
+    ready_   = true;
+}
+// Call on EVERY filter output, in order: heading is unwrapped step by step.
+// If no reference was set, the first call sets it.
+Angles update(const V7& X) { 
+    return update(fromState(X)); 
+}
+
+Angles update(const Quat& q) {
+    if (!ready_) setReference(q);
+    // Heading, unwrapped so it continues past +-180 degrees
+    f psi = headingRad(q);
+    f d = psi - psiPrev_;
+    if (d >  PI_F) d -= 2.0f * PI_F;
+    if (d < -PI_F) d += 2.0f * PI_F;
+    psiRel_ += d;
+    psiPrev_ = psi;
+    // Tilt: rotation from the reference tilt to the current tilt, as a rotation
+    // vector (axis * angle) about the board's own X and Y axes
+    Quat r = conj(tiltRef_) * removeHeading(q, psi);
+    if (r.w < 0) r = r * -1.0f;                       // shortest rotation
+    f s = sqrtf(r.x * r.x + r.y * r.y + r.z * r.z);
+    f k = (s < 1e-6f) ? 2.0f : 2.0f * atan2f(s, r.w) / s;
+    return { r.x * k * RAD2DEG,              // yaw   (about X)
+             r.y * k * RAD2DEG,              // roll  (about Y)
+             psiRel_ * RAD2DEG };            // pitch (about Z)
 }
